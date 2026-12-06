@@ -23167,5 +23167,9 @@
   "b04d07a7e53f477b": "Le modèle OpenRouter qui transcrit votre dictée.",
   "e7099a2abf7a2773": "tts synthèse vocale parler lecture à voix haute voix lecture Grok OpenRouter ElevenLabs",
   "9cbfb8fc9be6b579": ["Suivi des demandes de fusion ", ["references"]],
-  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement."
+  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement.",
+  "e7e684e354f42520": "Accueil T3 Fork",
+  "c0b2f6e57e5b8d18": "son fork vient de changer ; revérifiez dans un instant",
+  "bce3cf36ca1bbfbb": "compilé à partir d'un fork, qui n'a pas de canal de mise à jour",
+  "5415f18e3b0cfeb9": "compilation"
 }
