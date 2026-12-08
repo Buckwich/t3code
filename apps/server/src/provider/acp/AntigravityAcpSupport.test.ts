@@ -587,4 +587,35 @@ it.layer(NodeServices.layer)("waitForAntigravityProfileMcpServers", (it) => {
       yield* Fiber.join(fiber);
     }),
   );
+
+  it.effect("waits for MCP servers that enabled plugins declare", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const profile = yield* fs.makeTempDirectoryScoped();
+      const plugin = path.join(profile, "config", "plugins", "probe");
+      yield* fs.makeDirectory(plugin, { recursive: true });
+      yield* fs.writeFileString(
+        path.join(plugin, "plugin.json"),
+        JSON.stringify({ name: "probe" }),
+      );
+      yield* fs.writeFileString(
+        path.join(plugin, "mcp_config.json"),
+        JSON.stringify({ mcpServers: { srv: { command: "x" } } }),
+      );
+      const fiber = yield* Effect.forkChild(
+        waitForAntigravityProfileMcpServers(profile, spawnedAt),
+      );
+      yield* TestClock.adjust("1 second");
+      // agy has not listed the plugin server's tools yet, so the first prompt must still wait.
+      expect(fiber.pollUnsafe()).toBeUndefined();
+
+      // agy names a plugin server's folder `<plugin>_<server>`.
+      const loaded = path.join(profile, "antigravity-acp", "mcp", "probe_srv");
+      yield* fs.makeDirectory(loaded, { recursive: true });
+      yield* fs.utimes(loaded, (spawnedAt + 1_000) / 1000, (spawnedAt + 1_000) / 1000);
+      yield* TestClock.adjust("100 millis");
+      yield* Fiber.join(fiber);
+    }),
+  );
 });
