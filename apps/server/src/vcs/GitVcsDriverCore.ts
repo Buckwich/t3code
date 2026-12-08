@@ -54,7 +54,7 @@ import {
 } from "./VcsProcess.ts";
 import { makeWorktreeCheckoutCache } from "./worktreeCheckoutCache.ts";
 import { removeLinkedWorktree } from "./worktreeRemoval.ts";
-import { resolveWorktreesDirectory } from "../worktreesDirectory.ts";
+import { resolveRepositoryWorktreePath, resolveWorktreesDirectory } from "../worktreesDirectory.ts";
 import {
   parseRemoteNames,
   parseRemoteNamesInGitOrder,
@@ -5340,14 +5340,45 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     const targetBranch = input.newRefName ?? input.refName;
     let worktreePath = input.path;
     if (worktreePath == null) {
-      const repositoryWorktreeRoot = (
-        yield* runGitStdout(
-          "GitVcsDriver.createWorktree.readWorktreeRoot",
+      const readLocalSetting = (key: string) =>
+        runGitStdout(
+          "GitVcsDriver.createWorktree.readPathSetting",
           input.cwd,
-          ["config", "--local", "--get", "t3code.worktreeRoot"],
+          ["config", "--local", "--get", key],
           true,
-        )
-      ).trim();
+        ).pipe(Effect.map((value) => value.trim()));
+      const template = yield* readLocalSetting("t3code.worktreePath");
+      if (template !== "") {
+        const { stdout } = yield* executeWorktreeList(
+          "GitVcsDriver.createWorktree.readPrimaryWorktree",
+          input.cwd,
+          [],
+        );
+        const [firstField] = stdout.split("\0", 1);
+        const repositoryRoot = firstField?.startsWith("worktree ")
+          ? path.resolve(firstField.slice("worktree ".length))
+          : null;
+        if (repositoryRoot !== null) {
+          worktreePath = resolveRepositoryWorktreePath(
+            template,
+            repositoryRoot,
+            targetBranch,
+            path,
+            yield* HostProcess.HomeDirectory,
+          );
+        }
+        if (worktreePath == null) {
+          return yield* new GitCommandError({
+            operation: "GitVcsDriver.createWorktree",
+            command: "git worktree add",
+            cwd: input.cwd,
+            detail:
+              "t3code.worktreePath must use a supported branch placeholder and resolve to a worktree folder.",
+          });
+        }
+      }
+      const repositoryWorktreeRoot =
+        template === "" ? yield* readLocalSetting("t3code.worktreeRoot") : "";
       if (repositoryWorktreeRoot !== "") {
         const root = resolveWorktreesDirectory(
           repositoryWorktreeRoot,
@@ -5372,6 +5403,8 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
             detail: "The branch must map to a single folder under t3code.worktreeRoot.",
           });
         }
+      }
+      if (worktreePath != null) {
         const pathExists = yield* fileSystem.exists(worktreePath).pipe(
           Effect.mapError(
             (cause) =>

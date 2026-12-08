@@ -213,18 +213,23 @@ such as another drive, set **Settings → Worktrees → Worktree location** to a
 `D:\worktrees` or `~/worktrees`. The setting is per machine. Existing worktrees stay where they
 are, and cleanup covers both the default folder and the custom one.
 
-If a repository shares a worktree layout with other tools, set its root in the repository's local
-Git configuration. Run the command from the checkout with the absolute folder on the T3 server.
+To use a particular layout for a repository, set a path template in its local Git configuration.
 
 ```sh
-git config --local t3code.worktreeRoot /path/to/project.worktrees
+git config --local t3code.worktreePath '{{ repo_path }}.worktrees/{{ branch | sanitize }}'
 ```
 
-T3 creates new worktrees directly in that folder, replacing slashes in the branch name with dashes.
-For example, `feat/first-change` uses `project.worktrees/feat-first-change`. If that path already
-exists, choose a different branch name or select the existing worktree. Manage cleanup of this
-shared folder with your repository's own tools. Run
-`git config --local --unset t3code.worktreeRoot` to return to the machine's default.
+For a checkout at `~/code/project`, the template above puts `feat/first-change` at
+`~/code/project.worktrees/feat-first-change`. Use `{{ repo_path }}` for the primary checkout's
+absolute path and `{{ repo }}` for its directory name. Use `{{ branch }}` to keep slashes as
+subdirectories, or `{{ branch | sanitize }}` to turn them into dashes. Include one of these branch
+placeholders in each template. Paths starting with `~/` use the T3 server user's home directory.
+Relative paths, such as `.worktrees/{{ branch }}`, resolve from the primary checkout.
+
+If the expanded path already exists, choose another branch name or select the existing worktree.
+Use your repository's tools to clean up shared worktree folders. To clear the template, run
+`git config --local --unset t3code.worktreePath`. T3 then uses `t3code.worktreeRoot` if configured,
+or the machine's default location.
 
 ## Fast worktree checkout on macOS
 

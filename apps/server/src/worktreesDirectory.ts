@@ -8,6 +8,41 @@ import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as ServerConfig from "./config.ts";
 import * as ServerSettings from "./serverSettings.ts";
 
+export function resolveRepositoryWorktreePath(
+  template: string,
+  repositoryRoot: string,
+  branch: string,
+  path: Path.Path,
+  home: string,
+): string | null {
+  const variables: ReadonlyMap<string, string> = new Map([
+    ["repo_path", repositoryRoot],
+    ["repo", path.basename(repositoryRoot)],
+    ["branch", branch],
+    ["branch | sanitize", branch.replace(/[/\\]/g, "-")],
+  ]);
+  if (
+    branch.includes("\\") ||
+    branch.split("/").some((part) => part === "" || part === "." || part === "..")
+  ) {
+    return null;
+  }
+  const placeholder = /\{\{\s*([^{}]*?)\s*\}\}/g;
+  if (/\{\{|\}\}/.test(template.replace(placeholder, ""))) return null;
+  let usesBranch = false;
+  let unknownPlaceholder = false;
+  const rendered = template.replace(placeholder, (match: string, expression: string) => {
+    const key = expression.replace(/\s*\|\s*/g, " | ");
+    usesBranch ||= key === "branch" || key === "branch | sanitize";
+    const value = variables.get(key);
+    unknownPlaceholder ||= value === undefined;
+    return value ?? match;
+  });
+  if (!usesBranch || unknownPlaceholder) return null;
+  const resolved = path.resolve(repositoryRoot, expandHomePath(rendered, home));
+  return isFilesystemRoot(resolved, path) || resolved === repositoryRoot ? null : resolved;
+}
+
 /** Null for filesystem roots or settings not absolute on this host, including synced foreign-platform paths. */
 export function resolveWorktreesDirectory(
   setting: string,

@@ -7320,6 +7320,61 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
       }),
     );
 
+    it.effect("resolves repository templates from the primary checkout", () =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const cwd = path.join(yield* makeTmpDir(), "project");
+        yield* fileSystem.makeDirectory(cwd);
+        const { initialBranch } = yield* initRepoWithCommit(cwd);
+        const repoRoot = yield* git(cwd, ["rev-parse", "--show-toplevel"]);
+        yield* git(cwd, ["config", "--local", "t3code.worktreeRoot", path.join(cwd, "legacy")]);
+        yield* git(cwd, [
+          "config",
+          "--local",
+          "t3code.worktreePath",
+          "{{ repo_path }}.worktrees/{{ branch | sanitize }}",
+        ]);
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+        const linked = yield* driver.createWorktree({
+          cwd,
+          path: null,
+          refName: initialBranch,
+          newRefName: "feature/flat",
+        });
+        assert.equal(linked.worktree.path, path.join(`${repoRoot}.worktrees`, "feature-flat"));
+
+        yield* git(cwd, [
+          "config",
+          "--local",
+          "t3code.worktreePath",
+          ".worktrees/{{ repo }}/{{ branch }}",
+        ]);
+        const created = yield* driver.createWorktree({
+          cwd: linked.worktree.path,
+          path: null,
+          refName: initialBranch,
+          newRefName: "feature/nested",
+        });
+        assert.equal(
+          created.worktree.path,
+          path.join(repoRoot, ".worktrees", path.basename(repoRoot), "feature", "nested"),
+        );
+
+        yield* git(cwd, ["config", "--local", "t3code.worktreePath", "{{ branch | unknown }}"]);
+        const error = yield* driver
+          .createWorktree({
+            cwd,
+            path: null,
+            refName: initialBranch,
+            newRefName: "feature/invalid",
+          })
+          .pipe(Effect.flip);
+        assert.include(error.detail, "t3code.worktreePath");
+        assert.equal(yield* git(cwd, ["branch", "--list", "feature/invalid"]), "");
+      }),
+    );
+
     it.effect(
       "keeps generated paths distinct across branch spellings and equal repository basenames",
       () =>
