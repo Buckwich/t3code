@@ -213,6 +213,19 @@ such as another drive, set **Settings → Worktrees → Worktree location** to a
 `D:\worktrees` or `~/worktrees`. The setting is per machine. Existing worktrees stay where they
 are, and cleanup covers both the default folder and the custom one.
 
+If a repository shares a worktree layout with other tools, set its root in the repository's local
+Git configuration. Run the command from the checkout with the absolute folder on the T3 server.
+
+```sh
+git config --local t3code.worktreeRoot /path/to/project.worktrees
+```
+
+T3 creates new worktrees directly in that folder, replacing slashes in the branch name with dashes.
+For example, `feat/first-change` uses `project.worktrees/feat-first-change`. If that path already
+exists, choose a different branch name or select the existing worktree. Manage cleanup of this
+shared folder with your repository's own tools. Run
+`git config --local --unset t3code.worktreeRoot` to return to the machine's default.
+
 ## Fast worktree checkout on macOS
 
 Fast worktree checkout is a beta. Turn it on for each Mac in **Settings → Labs → Fast worktree

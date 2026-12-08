@@ -5338,10 +5338,65 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     yield* refuseOptionLikeRefName("GitVcsDriver.createWorktree", input.cwd, input.refName);
     yield* refuseOptionLikeRefName("GitVcsDriver.createWorktree", input.cwd, input.newRefName);
     const targetBranch = input.newRefName ?? input.refName;
-    // Resolve sub/.. before taking the basename.
-    const repoName = path.basename(path.resolve(input.cwd));
     let worktreePath = input.path;
     if (worktreePath == null) {
+      const repositoryWorktreeRoot = (
+        yield* runGitStdout(
+          "GitVcsDriver.createWorktree.readWorktreeRoot",
+          input.cwd,
+          ["config", "--local", "--get", "t3code.worktreeRoot"],
+          true,
+        )
+      ).trim();
+      if (repositoryWorktreeRoot !== "") {
+        const root = resolveWorktreesDirectory(
+          repositoryWorktreeRoot,
+          worktreesDir,
+          path,
+          yield* HostProcess.HomeDirectory,
+        );
+        if (root === null) {
+          return yield* new GitCommandError({
+            operation: "GitVcsDriver.createWorktree",
+            command: "git worktree add",
+            cwd: input.cwd,
+            detail: "t3code.worktreeRoot must be an absolute folder and cannot be a drive root.",
+          });
+        }
+        worktreePath = path.join(root, targetBranch.replaceAll("/", "-"));
+        if (path.dirname(worktreePath) !== root) {
+          return yield* new GitCommandError({
+            operation: "GitVcsDriver.createWorktree",
+            command: "git worktree add",
+            cwd: input.cwd,
+            detail: "The branch must map to a single folder under t3code.worktreeRoot.",
+          });
+        }
+        const pathExists = yield* fileSystem.exists(worktreePath).pipe(
+          Effect.mapError(
+            (cause) =>
+              new GitCommandError({
+                operation: "GitVcsDriver.createWorktree",
+                command: "git worktree add",
+                cwd: input.cwd,
+                detail: "Unable to check whether the configured worktree path already exists.",
+                cause,
+              }),
+          ),
+        );
+        if (pathExists) {
+          return yield* new GitCommandError({
+            operation: "GitVcsDriver.createWorktree",
+            command: "git worktree add",
+            cwd: input.cwd,
+            detail: `The worktree path "${worktreePath}" already exists.`,
+          });
+        }
+      }
+    }
+    if (worktreePath == null) {
+      // Resolve sub/.. before taking the basename.
+      const repoName = path.basename(path.resolve(input.cwd));
       const parentDir = resolveWorktreesDirectory(
         options?.worktreesDirectory ?? "",
         worktreesDir,

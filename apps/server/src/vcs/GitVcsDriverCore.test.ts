@@ -7286,6 +7286,40 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
       }),
     );
 
+    it.effect("uses the repository worktree root and refuses colliding branch paths", () =>
+      Effect.gen(function* () {
+        const pathService = yield* Path.Path;
+        const cwd = yield* makeTmpDir();
+        const { initialBranch } = yield* initRepoWithCommit(cwd);
+        const worktreeRoot = pathService.join(yield* makeTmpDir(), "project.worktrees");
+        yield* git(cwd, ["config", "--local", "t3code.worktreeRoot", worktreeRoot]);
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+
+        const created = yield* driver.createWorktree({
+          cwd,
+          path: null,
+          refName: initialBranch,
+          newRefName: "feature/custom-path",
+        });
+        assert.equal(created.worktree.path, pathService.join(worktreeRoot, "feature-custom-path"));
+
+        const collision = yield* driver
+          .createWorktree({
+            cwd,
+            path: null,
+            refName: initialBranch,
+            newRefName: "feature-custom-path",
+          })
+          .pipe(Effect.flip);
+        assert.include(collision.detail, "already exists");
+        assert.equal(
+          yield* git(created.worktree.path, ["branch", "--show-current"]),
+          "feature/custom-path",
+        );
+        assert.equal(yield* git(cwd, ["branch", "--list", "feature-custom-path"]), "");
+      }),
+    );
+
     it.effect(
       "keeps generated paths distinct across branch spellings and equal repository basenames",
       () =>
